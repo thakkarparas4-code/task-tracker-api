@@ -1,19 +1,19 @@
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
-from typing import Literal, Optional
+from typing import Optional
 
 app = FastAPI(title="Task Tracker API")
 
-tasks = []
+tasks = {}
 
 class Task(BaseModel):
     task_id: int
     title: str
     description: str
-    status: Literal["pending", "in_progress", "completed"]
+    status: str = "pending"
 
 class StatusUpdate(BaseModel):
-    status: Literal["pending", "in_progress", "completed"]
+    status: str
 
 @app.get("/")
 def home():
@@ -21,26 +21,25 @@ def home():
 
 @app.post("/tasks")
 def create_task(task: Task):
-    tasks.append(task.dict())
+    tasks[task.task_id] = task
     return {"message": "Task added successfully", "task": task}
 
 @app.get("/tasks")
-def get_tasks(status: Optional[Literal["pending", "in_progress", "completed"]] = None):
+def get_tasks(status: Optional[str] = None):
     if status:
-        return [t for t in tasks if t["status"] == status]
-    return tasks
+        clean_status = status.strip().lower()
+        return [task for task in tasks.values() if task.status.lower() == clean_status]
+    return list(tasks.values())
 
 @app.get("/tasks/{task_id}")
 def get_task(task_id: int):
-    for task in tasks:
-        if task["task_id"] == task_id:
-            return task
-    raise HTTPException(status_code=404, detail="Task not found")
+    if task_id not in tasks:
+        raise HTTPException(status_code=404, detail="Task not found")
+    return tasks[task_id]
 
 @app.patch("/tasks/{task_id}/status")
 def update_task_status(task_id: int, update: StatusUpdate):
-    for task in tasks:
-        if task["task_id"] == task_id:
-            task["status"] = update.status
-            return {"message": "Status updated", "task": task}
-    raise HTTPException(status_code=404, detail="Task not found")
+    if task_id not in tasks:
+        raise HTTPException(status_code=404, detail="Task not found")
+    tasks[task_id].status = update.status
+    return {"message": "Status updated", "task": tasks[task_id]}
